@@ -1,0 +1,28 @@
+# 일일 작업 보고
+
+평일 13:20에 전 영업일 14:00부터의 내 작업(git 커밋, 내 PR, Jira 티켓)을 모아 `claude -p`로 요약하고 Slack 봇 DM으로 보낸다. 월요일은 금요일 14:00부터 모은다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `run.sh` | launchd 진입점. 수집, 요약, 발송. 요약에 실패하면 다음 claude 계정으로 다시 시도 |
+| `collect.sh` | git 커밋과 내 PR 원자료 수집 |
+| `prompt.md` | 요약 지시문. 섹션은 완료, 진행 중, 티켓 생성, 기타이고 `배포완료`, `DONE` 티켓과 다른 사람 PR 리뷰는 넣지 않음 |
+| `post.py` | Slack DM 발송. 봇 토큰은 키체인 `daily-report/slack-bot-token` |
+| `config.example.sh` | 개인 설정 예시. `config.sh`로 복사해 채움(`config.sh`는 git 제외) |
+| `launchd/` | launchd 설정 템플릿 |
+| `logs/` | 실행 로그(git 제외) |
+
+## 설치
+
+1. `config.example.sh`를 `config.sh`로 복사해 값을 채운다.
+2. Slack 봇 토큰(scope `chat:write`, `im:write`)을 키체인에 넣는다.
+3. launchd에 등록한다.
+
+```bash
+cp config.example.sh config.sh
+security add-generic-password -a daily-report -s slack-bot-token -w <xoxb-토큰>
+sed "s#__DIR__#$PWD#g" launchd/daily-report.plist.template > ~/Library/LaunchAgents/com.chucoding.daily-report.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.chucoding.daily-report.plist
+```
+
+Jira 조회는 `claude`에 Atlassian MCP(`mcp__atlassian__*`)가 연결돼 있어야 한다.
