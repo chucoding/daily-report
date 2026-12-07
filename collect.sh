@@ -28,8 +28,8 @@ echo
 echo "## 내 PR (구간 안에 생성되거나 머지됨)"
 # 응답 없는 gh 가 루틴 전체를 붙잡지 않게 2분으로 제한. launchd 는 이전 실행이 끝나지 않으면 다음 일정을 건너뜀
 with_timeout 120 gh search prs --author "$GH_LOGIN" --owner "$GH_OWNER" --updated ">=${START_UTC%%T*}" \
-  --json number,title,repository,state,createdAt,closedAt --limit 50 \
-  --jq ".[] | select((.createdAt >= \"$START_UTC\" and .createdAt <= \"$END_UTC\") or ((.closedAt // \"\") >= \"$START_UTC\" and (.closedAt // \"\") <= \"$END_UTC\")) | \"\(.repository.name)#\(.number) [\(.state)] \(.title)\""
+  --json number,title,repository,state,createdAt,closedAt,url --limit 50 \
+  --jq ".[] | select((.createdAt >= \"$START_UTC\" and .createdAt <= \"$END_UTC\") or ((.closedAt // \"\") >= \"$START_UTC\" and (.closedAt // \"\") <= \"$END_UTC\")) | \"\(.repository.name)#\(.number) [\(.state)] \(.title) \(.url)\""
 # 다른 사람 PR 리뷰(승인, 코멘트)는 보고에 넣지 않아 수집하지 않음
 GH_CODE=$?
 [ "$GH_CODE" -ne 0 ] && echo "(내 PR 조회 실패: 종료 코드 $GH_CODE$([ "$GH_CODE" -eq 124 ] && echo ', 2분 시간 초과'). PR 목록은 빠졌을 수 있음)"
