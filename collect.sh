@@ -6,6 +6,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 START="$1"
 END="$2"
+. "$(dirname "$0")/lib.sh"
 # GIT_AUTHOR, GH_LOGIN, GH_OWNER, REPO_ROOTS_LIST 는 run.sh 가 config.sh 에서 읽어 넘김
 : "${GIT_AUTHOR:?}" "${GH_LOGIN:?}" "${GH_OWNER:?}" "${REPO_ROOTS_LIST:?}"
 
@@ -25,7 +26,10 @@ while IFS= read -r d; do
 done | sort -t'|' -k2,2 -u | sort -t'|' -k1,1 -k3,3
 echo
 echo "## 내 PR (구간 안에 생성되거나 머지됨)"
-gh search prs --author "$GH_LOGIN" --owner "$GH_OWNER" --updated ">=${START_UTC%%T*}" \
+# 응답 없는 gh 가 루틴 전체를 붙잡지 않게 2분으로 제한. launchd 는 이전 실행이 끝나지 않으면 다음 일정을 건너뜀
+with_timeout 120 gh search prs --author "$GH_LOGIN" --owner "$GH_OWNER" --updated ">=${START_UTC%%T*}" \
   --json number,title,repository,state,createdAt,closedAt --limit 50 \
   --jq ".[] | select((.createdAt >= \"$START_UTC\" and .createdAt <= \"$END_UTC\") or ((.closedAt // \"\") >= \"$START_UTC\" and (.closedAt // \"\") <= \"$END_UTC\")) | \"\(.repository.name)#\(.number) [\(.state)] \(.title)\""
 # 다른 사람 PR 리뷰(승인, 코멘트)는 보고에 넣지 않아 수집하지 않음
+GH_CODE=$?
+[ "$GH_CODE" -ne 0 ] && echo "(내 PR 조회 실패: 종료 코드 $GH_CODE$([ "$GH_CODE" -eq 124 ] && echo ', 2분 시간 초과'). PR 목록은 빠졌을 수 있음)"

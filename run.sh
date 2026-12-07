@@ -7,6 +7,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 # 개인 설정(계정, 저장소 위치, Jira, Slack)은 git 에 올리지 않는 config.sh 에 둠. 예시는 config.example.sh
 if [ ! -f "$DIR/config.sh" ]; then echo "config.sh 가 없음. config.example.sh 를 복사해 채울 것" >&2; exit 1; fi
 . "$DIR/config.sh"
+. "$DIR/lib.sh"
 export GIT_AUTHOR GH_LOGIN GH_OWNER SLACK_USER_ID
 export REPO_ROOTS_LIST="$(printf '%s\n' "${REPO_ROOTS[@]}")"
 TODAY=$(date "+%Y-%m-%d")
@@ -34,7 +35,8 @@ print(t)
   # 본문 추출에 실패하면(사용량 한도, 로그아웃 등) 다음 계정으로 재시도
   for ACCOUNT in "${CLAUDE_ACCOUNTS[@]}"; do
     if [ -n "$ACCOUNT" ]; then ACCOUNT_ENV=(CLAUDE_CONFIG_DIR="$ACCOUNT"); else ACCOUNT_ENV=(-u CLAUDE_CONFIG_DIR); fi
-    OUT=$(env "${ACCOUNT_ENV[@]}" claude -p "$PROMPT" \
+    # 평소 3~4분이 걸리므로 15분을 넘기면 멈춘 것으로 보고 다음 계정으로 넘어감
+    OUT=$(with_timeout 900 env "${ACCOUNT_ENV[@]}" claude -p "$PROMPT" \
       --allowedTools "mcp__atlassian__searchJiraIssuesUsingJql" "mcp__atlassian__getJiraIssue" \
       --output-format text < /dev/null)
     CODE=$?
@@ -46,6 +48,7 @@ print(t)
   # 모든 계정에서 본문 추출 실패 시 실패 사실과 마지막 claude 출력 첫 줄(사용량 한도 등 원인)을 알림
   if [ -z "$REPORT" ]; then
     REASON=$(printf '%s\n' "$OUT" | sed -n '/./{p;q;}')
+    [ "$CODE" -eq 124 ] && REASON="claude 응답 15분 시간 초과${REASON:+, $REASON}"
     REPORT="*일일 작업 보고* 생성 실패 ($START ~ $END, 종료 코드 $CODE)${REASON:+
 원인: $REASON}
 로그: $LOG"
