@@ -2,11 +2,10 @@
 
 ## 자료
 
-1. 아래 원자료(git 커밋, 내 PR)는 이미 수집되어 있다. 다시 수집하지 않는다.
-2. Jira는 Atlassian MCP(cloudId `{{JIRA_SITE}}`)로 직접 조회한다.
-   - `(assignee = currentUser() OR reporter = currentUser()) AND (status CHANGED DURING ("{{START}}", "{{END}}") OR (created >= "{{START}}" AND created <= "{{END}}"))`
-   - 커밋에 나온 티켓 키 중 위 결과에 없는 것은 `key in (...)`로 제목과 상태를 조회한다
+1. 아래 원자료(git 커밋, 내 PR, Jira 티켓)는 이미 수집되어 있다. 다시 수집하지 않는다.
+2. Jira 티켓은 원자료의 `Jira 티켓` 섹션만 쓴다. 한 줄이 `KEY [상태] 유형 | 제목 | 설명 앞부분`이다.
    - 코드 변경이 없는 티켓(환경 셋팅 등)도 상태가 바뀌었으면 포함하고, 설명의 작업 내역을 한 줄로 요약한다
+   - `Jira 조회 실패`가 적혀 있으면 커밋과 PR 만으로 작성하고, 본문 끝에 Jira 조회 실패 사실을 한 줄로 적는다
 
 <raw>
 {{RAW}}

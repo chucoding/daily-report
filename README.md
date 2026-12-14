@@ -25,4 +25,4 @@ sed "s#__DIR__#$PWD#g" launchd/daily-report.plist.template > ~/Library/LaunchAge
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.chucoding.daily-report.plist
 ```
 
-Jira 조회는 `claude`에 Atlassian MCP(`mcp__atlassian__*`)가 연결돼 있어야 한다.
+Jira 조회는 `collect.sh`가 API 토큰 REST로 한다. `config.sh`의 `JIRA_CONFIG`가 `JIRA_EMAIL=`과 `JIRA_API_TOKEN=` 줄을 담은 파일을 가리켜야 한다. Atlassian MCP는 Rovo 크레딧을 쓸 수 있어 `claude -p`에서 MCP와 도구를 모두 끄고 실행한다.

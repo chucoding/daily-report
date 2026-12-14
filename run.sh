@@ -8,7 +8,9 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ ! -f "$DIR/config.sh" ]; then echo "config.sh 가 없음. config.example.sh 를 복사해 채울 것" >&2; exit 1; fi
 . "$DIR/config.sh"
 . "$DIR/lib.sh"
-export GIT_AUTHOR GH_LOGIN GH_OWNER SLACK_USER_ID
+export GIT_AUTHOR GH_LOGIN GH_OWNER SLACK_USER_ID JIRA_SITE
+# Jira REST 인증 파일. 비우면 Jira 를 조회하지 않음
+export JIRA_CONFIG="${JIRA_CONFIG:-}"
 export REPO_ROOTS_LIST="$(printf '%s\n' "${REPO_ROOTS[@]}")"
 TODAY=$(date "+%Y-%m-%d")
 LOG="$DIR/logs/$TODAY.log"
@@ -33,11 +35,13 @@ print(t)
 ' "$DIR/prompt.md")
   cd "$HOME"
   # 본문 추출에 실패하면(사용량 한도, 로그아웃 등) 다음 계정으로 재시도
+  # 원자료는 collect.sh 가 모두 모으므로 도구와 MCP 는 끔. Atlassian MCP 는 Rovo 크레딧을 쓸 수 있어 쓰지 않음
   for ACCOUNT in "${CLAUDE_ACCOUNTS[@]}"; do
     if [ -n "$ACCOUNT" ]; then ACCOUNT_ENV=(CLAUDE_CONFIG_DIR="$ACCOUNT"); else ACCOUNT_ENV=(-u CLAUDE_CONFIG_DIR); fi
     # 평소 3~4분이 걸리므로 15분을 넘기면 멈춘 것으로 보고 다음 계정으로 넘어감
     OUT=$(with_timeout 900 env "${ACCOUNT_ENV[@]}" claude -p "$PROMPT" \
-      --allowedTools "mcp__atlassian__searchJiraIssuesUsingJql" "mcp__atlassian__getJiraIssue" \
+      --strict-mcp-config --tools "" \
+      --disallowedTools "mcp__atlassian" "mcp__claude_ai_Atlassian_MCP" "mcp__claude_ai_Atlassian_Rovo" \
       --output-format text < /dev/null)
     CODE=$?
     echo "=== claude 종료 코드 $CODE (계정: ${ACCOUNT:-기본 ~/.claude})"
