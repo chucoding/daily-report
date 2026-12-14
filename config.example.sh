@@ -10,7 +10,7 @@ GH_OWNER=""
 REPO_ROOTS=("$HOME/work")
 # Jira 사이트 주소 (예: example.atlassian.net). REST 조회와 티켓 링크에 씀
 JIRA_SITE=""
-# Jira REST 인증 파일. JIRA_EMAIL=, JIRA_API_TOKEN= 두 줄만 값으로 읽음. 비우면 Jira 를 조회하지 않음
+# Jira REST 인증 파일. JIRA_EMAIL=, JIRA_API_TOKEN= 두 줄만 값으로 읽음. 비우면 Jira 를 조회하지 않음(실패로 알리지 않음)
 JIRA_CONFIG=""
 # 보고를 DM 으로 받을 Slack 사용자 ID
 SLACK_USER_ID=""

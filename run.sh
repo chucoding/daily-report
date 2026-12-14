@@ -9,7 +9,7 @@ if [ ! -f "$DIR/config.sh" ]; then echo "config.sh 가 없음. config.example.sh
 . "$DIR/config.sh"
 . "$DIR/lib.sh"
 export GIT_AUTHOR GH_LOGIN GH_OWNER SLACK_USER_ID JIRA_SITE
-# Jira REST 인증 파일. 비우면 Jira 를 조회하지 않음
+# Jira REST 인증 파일. 비우면 Jira 를 조회하지 않고, 조회하지 않았다는 안내만 원자료에 남김
 export JIRA_CONFIG="${JIRA_CONFIG:-}"
 export REPO_ROOTS_LIST="$(printf '%s\n' "${REPO_ROOTS[@]}")"
 TODAY=$(date "+%Y-%m-%d")

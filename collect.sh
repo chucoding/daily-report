@@ -56,6 +56,11 @@ JIRA_LINE='"\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fiel
 
 echo
 echo "## Jira 티켓 (담당자나 보고자가 나이고 구간 안에 상태가 바뀌었거나 생성됨)"
+# JIRA_CONFIG 를 비운 것은 조회하지 않겠다는 설정이라 실패로 알리지 않음
+if [ -z "${JIRA_CONFIG:-}" ]; then
+  echo "(Jira 조회 안 함: JIRA_CONFIG 비어 있음)"
+  exit 0
+fi
 if ! jira_auth; then
   echo "(Jira 조회 실패: JIRA_CONFIG 인증 정보 없음)"
   exit 0
@@ -66,7 +71,12 @@ if ! RES=$(jira_curl -X POST "https://$JIRA_SITE/rest/api/3/search/jql" -H 'Cont
   echo "(Jira 조회 실패: ${RES:0:200})"
   exit 0
 fi
-printf '%s' "$RES" | jq -r ".issues[] | $JIRA_LINE"
+# 응답이 JSON 이 아니거나 issues 가 없으면 빈 목록이 정상 보고처럼 보이지 않게 실패로 알림
+if ! LINES=$(printf '%s' "$RES" | jq -er ".issues[] | $JIRA_LINE" 2>/dev/null) && ! printf '%s' "$RES" | jq -e '.issues == []' >/dev/null 2>&1; then
+  echo "(Jira 조회 실패: 응답 해석 오류)"
+  exit 0
+fi
+[ -n "$LINES" ] && printf '%s\n' "$LINES"
 printf '%s' "$RES" | jq -e '.isLast == false' >/dev/null && echo "(결과가 100건을 넘어 일부 생략)"
 FOUND=$(printf '%s' "$RES" | jq -r '.issues[].key')
 
@@ -76,7 +86,14 @@ if [ -n "$EXTRA" ]; then
   echo
   echo "## Jira 티켓 (커밋이나 PR 에만 나온 키)"
   while IFS= read -r key; do
-    ISSUE=$(jira_curl -G "https://$JIRA_SITE/rest/api/3/issue/$key" --data-urlencode "fields=summary,status,issuetype,description" 2>/dev/null) &&
-      printf '%s' "$ISSUE" | jq -r "$JIRA_LINE" 2>/dev/null
+    # 없는 키(404)만 건너뛰고 인증 오류, 한도 초과, 시간 초과는 실패로 알림
+    OUTC=$(jira_curl -G "https://$JIRA_SITE/rest/api/3/issue/$key" --data-urlencode "fields=summary,status,issuetype,description" \
+      -w '\n%{http_code}' 2>/dev/null)
+    HTTP=${OUTC##*$'\n'}
+    if [ "$HTTP" = 200 ]; then
+      printf '%s' "${OUTC%$'\n'*}" | jq -r "$JIRA_LINE" 2>/dev/null || echo "(Jira 조회 실패: $key 응답 해석 오류)"
+    elif [ "$HTTP" != 404 ]; then
+      echo "(Jira 조회 실패: $key HTTP ${HTTP:-000})"
+    fi
   done <<<"$EXTRA"
 fi
