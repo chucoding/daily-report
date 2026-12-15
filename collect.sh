@@ -55,7 +55,7 @@ JIRA_FIELDS='["summary","status","issuetype","description"]'
 JIRA_LINE='"\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 설명: \([.fields.description // {} | .. | objects | select(.type == "text") | .text] | join(" ") | gsub("\\s+"; " ") | .[0:200])"'
 
 echo
-echo "## Jira 티켓 (담당자나 보고자가 나이고 구간 안에 상태가 바뀌었거나 생성됨)"
+echo "## Jira 티켓 (담당자가 나이거나 담당자 없이 보고자가 나이고 구간 안에 상태가 바뀌었거나 생성됨)"
 # JIRA_CONFIG 를 비운 것은 조회하지 않겠다는 설정이라 실패로 알리지 않음
 if [ -z "${JIRA_CONFIG:-}" ]; then
   echo "(Jira 조회 안 함: JIRA_CONFIG 비어 있음)"
@@ -65,7 +65,8 @@ if ! jira_auth; then
   echo "(Jira 조회 실패: JIRA_CONFIG 인증 정보 없음)"
   exit 0
 fi
-JQL="(assignee = currentUser() OR reporter = currentUser()) AND (status CHANGED DURING (\"$START\", \"$END\") OR (created >= \"$START\" AND created <= \"$END\"))"
+# 보고자만 나이고 담당자가 따로 있는 티켓은 남의 작업이라 제외
+JQL="(assignee = currentUser() OR (reporter = currentUser() AND assignee IS EMPTY)) AND (status CHANGED DURING (\"$START\", \"$END\") OR (created >= \"$START\" AND created <= \"$END\"))"
 if ! RES=$(jira_curl -X POST "https://$JIRA_SITE/rest/api/3/search/jql" -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg q "$JQL" --argjson f "$JIRA_FIELDS" '{jql: $q, fields: $f, maxResults: 100}')"); then
   echo "(Jira 조회 실패: ${RES:0:200})"
