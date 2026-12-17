@@ -5,8 +5,8 @@
 | 파일 | 내용 |
 | --- | --- |
 | `run.sh` | launchd 진입점. 수집, 요약, 발송. 요약에 실패하면 다음 claude 계정으로 다시 시도 |
-| `collect.sh` | git 커밋과 내 PR 원자료 수집 |
-| `prompt.md` | 요약 지시문. 섹션은 완료, 진행 중, 티켓 생성, 기타, 발표 추천(목요일 발표 세션용 주제, 해당 없으면 생략)이고 `배포완료`, `DONE` 티켓과 다른 사람 PR 리뷰는 넣지 않음 |
+| `collect.sh` | git 커밋, 내 PR, Jira 티켓 원자료 수집. Jira는 내 작업, 내가 만들고 다른 사람이 담당한 티켓, 이번 스프린트 Backlog로 나눠 모음 |
+| `prompt.md` | 요약 지시문. 섹션은 완료, 진행 중, 해야 할 일(이번 스프린트 Backlog), 내가 만든 티켓 중 다른 사람이 처리한 것(담당자 이름 표시), 기타, 발표 추천(목요일 발표 세션용 주제, 해당 없으면 생략)이고 `배포완료`, `DONE` 티켓과 다른 사람 PR 리뷰는 넣지 않음 |
 | `post.py` | Slack DM 발송. 봇 토큰은 키체인 `daily-report/slack-bot-token` |
 | `config.example.sh` | 개인 설정 예시. `config.sh`로 복사해 채움(`config.sh`는 git 제외) |
 | `launchd/` | launchd 설정 템플릿 |

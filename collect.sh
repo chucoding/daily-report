@@ -50,12 +50,42 @@ jira_curl() {
   printf 'user = "%s:%s"\n' "$JIRA_EMAIL" "$JIRA_API_TOKEN" |
     curl -sS --fail-with-body --max-time 30 -K - -H 'Accept: application/json' "$@"
 }
-JIRA_FIELDS='["summary","status","issuetype","description"]'
+JIRA_FIELDS='["summary","status","issuetype","description","assignee"]'
 # 티켓 한 건을 `KEY [상태] 유형 | 제목 | 설명 앞 200자` 한 줄로 변환
 JIRA_LINE='"\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 설명: \([.fields.description // {} | .. | objects | select(.type == "text") | .text] | join(" ") | gsub("\\s+"; " ") | .[0:200])"'
+# 다른 사람이 담당인 티켓은 담당자 이름을 덧붙임
+JIRA_LINE_OTHER='"\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 담당: \(.fields.assignee.displayName // "-") | 설명: \([.fields.description // {} | .. | objects | select(.type == "text") | .text] | join(" ") | gsub("\\s+"; " ") | .[0:200])"'
+# 해야 할 일은 목록으로만 보여 주므로 키와 제목만
+JIRA_LINE_TODO='"\(.key) | \(.fields.summary)"'
+
+# JQL 검색 결과를 한 줄씩 출력하고 JIRA_RES 에 응답을 남김. 실패하면 안내 줄을 출력하고 1 을 돌려줌
+# 사용법: jira_search <JQL> <jq 줄 형식> <최대 건수>
+jira_search() {
+  local lines
+  JIRA_RES=""
+  if ! JIRA_RES=$(jira_curl -X POST "https://$JIRA_SITE/rest/api/3/search/jql" -H 'Content-Type: application/json' \
+    --data "$(jq -nc --arg q "$1" --argjson f "$JIRA_FIELDS" --argjson n "$3" '{jql: $q, fields: $f, maxResults: $n}')"); then
+    echo "(Jira 조회 실패: ${JIRA_RES:0:200})"
+    JIRA_RES=""
+    return 1
+  fi
+  # 응답이 JSON 이 아니거나 issues 가 없으면 빈 목록이 정상 보고처럼 보이지 않게 실패로 알림
+  if ! lines=$(printf '%s' "$JIRA_RES" | jq -er ".issues[] | $2" 2>/dev/null) && ! printf '%s' "$JIRA_RES" | jq -e '.issues == []' >/dev/null 2>&1; then
+    echo "(Jira 조회 실패: 응답 해석 오류)"
+    JIRA_RES=""
+    return 1
+  fi
+  [ -n "$lines" ] && printf '%s\n' "$lines"
+  printf '%s' "$JIRA_RES" | jq -e '.isLast == false' >/dev/null && echo "(결과가 $3건을 넘어 일부 생략)"
+  return 0
+}
+
+WINDOW="(status CHANGED DURING (\"$START\", \"$END\") OR (created >= \"$START\" AND created <= \"$END\"))"
+# 커밋과 PR 제목에 나온 티켓 키. 다른 사람이 담당이어도 내가 코드를 쓴 티켓은 내 작업으로 봄
+CODE_KEYS=$(printf '%s\n%s\n' "$COMMITS" "$PRS" | grep -oE '\b[A-Z][A-Z0-9]+-[0-9]+\b' | sort -u)
 
 echo
-echo "## Jira 티켓 (담당자가 나이거나 담당자 없이 보고자가 나이고 구간 안에 상태가 바뀌었거나 생성됨)"
+echo "## Jira 티켓 (내 작업: 담당자가 나이거나 담당자 없이 보고자가 나이고 구간 안에 상태가 바뀌었거나 생성됨)"
 # JIRA_CONFIG 를 비운 것은 조회하지 않겠다는 설정이라 실패로 알리지 않음
 if [ -z "${JIRA_CONFIG:-}" ]; then
   echo "(Jira 조회 안 함: JIRA_CONFIG 비어 있음)"
@@ -65,24 +95,11 @@ if ! jira_auth; then
   echo "(Jira 조회 실패: JIRA_CONFIG 인증 정보 없음)"
   exit 0
 fi
-# 보고자만 나이고 담당자가 따로 있는 티켓은 남의 작업이라 제외
-JQL="(assignee = currentUser() OR (reporter = currentUser() AND assignee IS EMPTY)) AND (status CHANGED DURING (\"$START\", \"$END\") OR (created >= \"$START\" AND created <= \"$END\"))"
-if ! RES=$(jira_curl -X POST "https://$JIRA_SITE/rest/api/3/search/jql" -H 'Content-Type: application/json' \
-  --data "$(jq -nc --arg q "$JQL" --argjson f "$JIRA_FIELDS" '{jql: $q, fields: $f, maxResults: 100}')"); then
-  echo "(Jira 조회 실패: ${RES:0:200})"
-  exit 0
-fi
-# 응답이 JSON 이 아니거나 issues 가 없으면 빈 목록이 정상 보고처럼 보이지 않게 실패로 알림
-if ! LINES=$(printf '%s' "$RES" | jq -er ".issues[] | $JIRA_LINE" 2>/dev/null) && ! printf '%s' "$RES" | jq -e '.issues == []' >/dev/null 2>&1; then
-  echo "(Jira 조회 실패: 응답 해석 오류)"
-  exit 0
-fi
-[ -n "$LINES" ] && printf '%s\n' "$LINES"
-printf '%s' "$RES" | jq -e '.isLast == false' >/dev/null && echo "(결과가 100건을 넘어 일부 생략)"
-FOUND=$(printf '%s' "$RES" | jq -r '.issues[].key')
+jira_search "(assignee = currentUser() OR (reporter = currentUser() AND assignee IS EMPTY)) AND $WINDOW" "$JIRA_LINE" 100
+FOUND=$(printf '%s' "$JIRA_RES" | jq -r '.issues[]?.key' 2>/dev/null)
 
 # 커밋과 PR 제목에 나온 키 중 위 결과에 없는 것. 없는 키(UTF-8 같은 오탐)는 404 라 건너뜀
-EXTRA=$(printf '%s\n%s\n' "$COMMITS" "$PRS" | grep -oE '\b[A-Z][A-Z0-9]+-[0-9]+\b' | sort -u | grep -vxF -f <(printf '%s\n' "$FOUND"))
+EXTRA=$(printf '%s\n' "$CODE_KEYS" | grep -vxF -f <(printf '%s\n' "$FOUND"))
 if [ -n "$EXTRA" ]; then
   echo
   echo "## Jira 티켓 (커밋이나 PR 에만 나온 키)"
@@ -98,3 +115,13 @@ if [ -n "$EXTRA" ]; then
     fi
   done <<<"$EXTRA"
 fi
+
+echo
+echo "## Jira 티켓 (내가 만들고 다른 사람이 담당: 구간 안에 상태가 바뀌었거나 생성됨)"
+# 내 커밋이나 PR 에 나온 키는 위에서 내 작업으로 다루므로 여기서 뺌
+jira_search "reporter = currentUser() AND assignee IS NOT EMPTY AND assignee != currentUser() AND $WINDOW" "$JIRA_LINE_OTHER" 100 |
+  if [ -n "$CODE_KEYS" ]; then grep -vE "^($(printf '%s\n' "$CODE_KEYS" | paste -sd'|' -)) "; else cat; fi
+
+echo
+echo "## Jira 해야 할 일 (이번 스프린트에서 Backlog 상태이고 담당자가 나이거나 담당자 없이 보고자가 나임)"
+jira_search "(assignee = currentUser() OR (reporter = currentUser() AND assignee IS EMPTY)) AND sprint in openSprints() AND status = Backlog ORDER BY priority DESC, created ASC" "$JIRA_LINE_TODO" 50
