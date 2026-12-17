@@ -51,10 +51,12 @@ jira_curl() {
     curl -sS --fail-with-body --max-time 30 -K - -H 'Accept: application/json' "$@"
 }
 JIRA_FIELDS='["summary","status","issuetype","description","assignee"]'
+# 설명(ADF) 본문 글자만 모아 앞 200자로 자르는 jq 함수. 줄 형식들이 함께 씀
+JIRA_DESC='def desc: [.fields.description // {} | .. | objects | select(.type == "text") | .text] | join(" ") | gsub("\\s+"; " ") | .[0:200];'
 # 티켓 한 건을 `KEY [상태] 유형 | 제목 | 설명 앞 200자` 한 줄로 변환
-JIRA_LINE='"\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 설명: \([.fields.description // {} | .. | objects | select(.type == "text") | .text] | join(" ") | gsub("\\s+"; " ") | .[0:200])"'
+JIRA_LINE="$JIRA_DESC"' "\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 설명: \(desc)"'
 # 다른 사람이 담당인 티켓은 담당자 이름을 덧붙임
-JIRA_LINE_OTHER='"\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 담당: \(.fields.assignee.displayName // "-") | 설명: \([.fields.description // {} | .. | objects | select(.type == "text") | .text] | join(" ") | gsub("\\s+"; " ") | .[0:200])"'
+JIRA_LINE_OTHER="$JIRA_DESC"' "\(.key) [\(.fields.status.name)] \(.fields.issuetype.name) | \(.fields.summary) | 담당: \(.fields.assignee.displayName // "-") | 설명: \(desc)"'
 # 해야 할 일은 목록으로만 보여 주므로 키와 제목만
 JIRA_LINE_TODO='"\(.key) | \(.fields.summary)"'
 
@@ -92,7 +94,7 @@ if [ -z "${JIRA_CONFIG:-}" ]; then
   exit 0
 fi
 if ! jira_auth; then
-  echo "(Jira 조회 실패: JIRA_CONFIG 인증 정보 없음)"
+  echo "(Jira 조회 실패: JIRA_CONFIG 인증 정보 없음. Jira 전 섹션 생략)"
   exit 0
 fi
 jira_search "(assignee = currentUser() OR (reporter = currentUser() AND assignee IS EMPTY)) AND $WINDOW" "$JIRA_LINE" 100
@@ -117,9 +119,10 @@ if [ -n "$EXTRA" ]; then
 fi
 
 echo
-echo "## Jira 티켓 (내가 만들고 다른 사람이 담당: 구간 안에 상태가 바뀌었거나 생성됨)"
+echo "## Jira 티켓 (내가 만들고 다른 사람이 담당: 구간 안에 상태가 바뀌었거나 생성됐고 Backlog 가 아님)"
 # 내 커밋이나 PR 에 나온 키는 위에서 내 작업으로 다루므로 여기서 뺌
-jira_search "reporter = currentUser() AND assignee IS NOT EMPTY AND assignee != currentUser() AND $WINDOW" "$JIRA_LINE_OTHER" 100 |
+# 아직 Backlog 인 티켓은 만들어 배정만 한 것이라 다른 사람이 처리한 작업이 아님
+jira_search "reporter = currentUser() AND assignee IS NOT EMPTY AND assignee != currentUser() AND status != Backlog AND $WINDOW" "$JIRA_LINE_OTHER" 100 |
   if [ -n "$CODE_KEYS" ]; then grep -vE "^($(printf '%s\n' "$CODE_KEYS" | paste -sd'|' -)) "; else cat; fi
 
 echo
